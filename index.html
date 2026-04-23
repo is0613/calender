@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>교사용 스마트 달력 & 할일 관리</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;700&display=swap');
+        
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+        }
+
+        .calendar-day {
+            min-height: 110px;
+            transition: all 0.2s;
+        }
+
+        .calendar-day:hover {
+            background-color: #f1f5f9;
+        }
+
+        .event-bar {
+            font-size: 0.7rem;
+            padding: 2px 4px;
+            margin-bottom: 2px;
+            border-radius: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+        }
+
+        .completed-task {
+            text-decoration: line-through;
+            color: #94a3b8;
+        }
+
+        /* Custom scrollbar for sidebar */
+        .sidebar-scroll {
+            max-height: calc(100vh - 4rem);
+            overflow-y: auto;
+        }
+        
+        .sidebar-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .sidebar-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+    <div class="max-w-[1600px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Sidebar: Event Input & Todo List -->
+        <div class="lg:col-span-3 space-y-6 sidebar-scroll pr-2">
+            
+            <!-- 1. 일정 입력 바 (항시 노출) -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                    <span class="mr-2">📅</span> 일정 등록
+                </h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">일정명</label>
+                        <input type="text" id="eventTitle" placeholder="수업 요약, 회의 등" class="w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">시작일</label>
+                            <input type="date" id="startDate" class="w-full px-2 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">종료일</label>
+                            <input type="date" id="endDate" class="w-full px-2 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">일정 구분</label>
+                        <select id="eventColor" class="w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <option value="bg-blue-100 text-blue-700 border-blue-200">일반 업무 (파랑)</option>
+                            <option value="bg-green-100 text-green-700 border-green-200">수업/강의 (초록)</option>
+                            <option value="bg-purple-100 text-purple-700 border-purple-200">회의 (보라)</option>
+                            <option value="bg-orange-100 text-orange-700 border-orange-200">개인 (주황)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2 py-1">
+                        <input type="checkbox" id="isHoliday" class="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500">
+                        <label for="isHoliday" class="text-sm font-medium text-slate-700 cursor-pointer">휴일로 지정</label>
+                    </div>
+                    <button onclick="saveEvent()" class="w-full bg-indigo-600 text-white py-2 rounded-lg font-bold hover:bg-indigo-700 transition shadow-md shadow-indigo-100">
+                        일정 저장하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 할일 목록 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                    <span class="mr-2">📝</span> 할일 체크리스트
+                </h2>
+                <div class="flex gap-2 mb-4">
+                    <input type="text" id="todoInput" placeholder="새 할일..." class="flex-1 px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    <button onclick="addTodo()" class="bg-slate-800 text-white px-3 py-2 rounded-lg hover:bg-slate-900 transition text-sm">추가</button>
+                </div>
+                <ul id="todoList" class="space-y-2">
+                    <!-- Todo items -->
+                </ul>
+            </div>
+
+            <!-- 3. 오늘 일정 요약 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                    <span class="mr-2">🔔</span> 오늘 예정
+                </h2>
+                <div id="todayEvents" class="space-y-2 text-sm text-slate-600">
+                    <!-- Today's events -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Main: Calendar Area -->
+        <div class="lg:col-span-9 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <!-- Calendar Header -->
+            <div class="p-6 border-b border-slate-100 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-4">
+                    <h1 id="currentMonthDisplay" class="text-2xl font-bold text-slate-900">2024년 1월</h1>
+                    <div class="flex bg-slate-100 rounded-lg p-1">
+                        <button onclick="changeMonth(-1)" class="p-2 hover:bg-white rounded-md transition shadow-sm">◀</button>
+                        <button onclick="goToday()" class="px-4 py-2 text-sm font-medium hover:bg-white rounded-md transition mx-1">오늘</button>
+                        <button onclick="changeMonth(1)" class="p-2 hover:bg-white rounded-md transition shadow-sm">▶</button>
+                    </div>
+                </div>
+                <div class="text-sm text-slate-400 font-medium italic">
+                    * 날짜를 클릭하면 입력창의 날짜가 자동으로 변경됩니다.
+                </div>
+            </div>
+
+            <!-- Day Headers -->
+            <div class="calendar-grid border-b border-slate-100 bg-slate-50 text-center font-semibold text-xs text-slate-500 py-2">
+                <div class="text-red-500">일</div>
+                <div>월</div>
+                <div>화</div>
+                <div>수</div>
+                <div>목</div>
+                <div>금</div>
+                <div class="text-blue-500">토</div>
+            </div>
+
+            <!-- Calendar Days Container -->
+            <div id="calendarGrid" class="calendar-grid bg-white">
+                <!-- Days rendered by JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State ---
+        let currentDate = new Date();
+        let events = JSON.parse(localStorage.getItem('teacher_events')) || [];
+        let todos = JSON.parse(localStorage.getItem('teacher_todos')) || [];
+
+        const calendarGrid = document.getElementById('calendarGrid');
+        const monthDisplay = document.getElementById('currentMonthDisplay');
+
+        // --- Init ---
+        function init() {
+            // Set default date for input
+            document.getElementById('startDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('endDate').value = new Date().toISOString().split('T')[0];
+            
+            renderCalendar();
+            renderTodos();
+            updateSummary();
+        }
+
+        function saveToLocal() {
+            localStorage.setItem('teacher_events', JSON.stringify(events));
+            localStorage.setItem('teacher_todos', JSON.stringify(todos));
+        }
+
+        // --- Calendar Logic ---
+        function renderCalendar() {
+            calendarGrid.innerHTML = '';
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+
+            monthDisplay.textContent = `${year}년 ${month + 1}월`;
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const lastDate = new Date(year, month + 1, 0).getDate();
+            const prevLastDate = new Date(year, month, 0).getDate();
+
+            // Prev month padding
+            for (let i = firstDay; i > 0; i--) {
+                calendarGrid.appendChild(createDayElement(prevLastDate - i + 1, true, year, month - 1));
+            }
+
+            // Current month days
+            for (let i = 1; i <= lastDate; i++) {
+                const dayDiv = createDayElement(i, false, year, month);
+                const fullDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                
+                const dayEvents = events.filter(e => fullDate >= e.start && fullDate <= e.end);
+                const eventContainer = document.createElement('div');
+                eventContainer.className = 'mt-1 space-y-0.5 overflow-y-auto max-h-[70px]';
+                
+                dayEvents.forEach(ev => {
+                    const evDiv = document.createElement('div');
+                    evDiv.className = `event-bar border ${ev.isHoliday ? 'bg-red-50 text-red-600 border-red-100 font-bold' : ev.color} ${ev.completed ? 'opacity-40 line-through' : ''}`;
+                    evDiv.textContent = ev.title;
+                    evDiv.onclick = (e) => {
+                        e.stopPropagation();
+                        toggleEventStatus(ev.id);
+                    };
+                    eventContainer.appendChild(evDiv);
+                });
+
+                dayDiv.appendChild(eventContainer);
+                calendarGrid.appendChild(dayDiv);
+            }
+
+            // Next month padding
+            const totalSlots = 42;
+            const currentSlots = firstDay + lastDate;
+            for (let i = 1; i <= (totalSlots - currentSlots); i++) {
+                calendarGrid.appendChild(createDayElement(i, true, year, month + 1));
+            }
+        }
+
+        function createDayElement(num, isAdjacent, year, month) {
+            const div = document.createElement('div');
+            div.className = `calendar-day border-r border-b border-slate-100 p-2 text-sm ${isAdjacent ? 'text-slate-300 bg-slate-50/30' : 'text-slate-700'}`;
+            
+            const span = document.createElement('span');
+            span.className = `inline-flex items-center justify-center w-6 h-6 rounded-full mb-1`;
+            
+            const today = new Date();
+            const isToday = !isAdjacent && num === today.getDate() && month === today.getMonth() && year === today.getFullYear();
+            if (isToday) span.className += ' bg-indigo-600 text-white font-bold';
+            
+            span.textContent = num;
+            div.appendChild(span);
+
+            if (!isAdjacent) {
+                div.className += ' cursor-pointer';
+                div.onclick = () => {
+                    const selected = `${year}-${String(month + 1).padStart(2, '0')}-${String(num).padStart(2, '0')}`;
+                    document.getElementById('startDate').value = selected;
+                    document.getElementById('endDate').value = selected;
+                    document.getElementById('eventTitle').focus();
+                };
+            }
+            return div;
+        }
+
+        // --- Event Actions ---
+        function saveEvent() {
+            const title = document.getElementById('eventTitle').value.trim();
+            const start = document.getElementById('startDate').value;
+            const end = document.getElementById('endDate').value;
+            const isHoliday = document.getElementById('isHoliday').checked;
+            const color = document.getElementById('eventColor').value;
+
+            if (!title) return alert('일정 내용을 입력해주세요.');
+            if (new Date(start) > new Date(end)) return alert('시작일이 종료일보다 늦을 수 없습니다.');
+
+            const newEvent = { id: Date.now(), title, start, end, isHoliday, color, completed: false };
+            events.push(newEvent);
+            
+            // Reset fields
+            document.getElementById('eventTitle').value = '';
+            document.getElementById('isHoliday').checked = false;
+
+            saveToLocal();
+            renderCalendar();
+            updateSummary();
+        }
+
+        function toggleEventStatus(id) {
+            const ev = events.find(e => e.id === id);
+            if (!ev) return;
+
+            if (ev.isHoliday) {
+                if (confirm('이 휴일 설정을 삭제하시겠습니까?')) {
+                    events = events.filter(e => e.id !== id);
+                }
+            } else {
+                if (confirm(`'${ev.title}' 일정을 완료/미완료 처리하시겠습니까?`)) {
+                    ev.completed = !ev.completed;
+                } else if (confirm('일정을 아예 삭제하시겠습니까?')) {
+                    events = events.filter(e => e.id !== id);
+                }
+            }
+            saveToLocal();
+            renderCalendar();
+            updateSummary();
+        }
+
+        // --- Todo Actions ---
+        function addTodo() {
+            const input = document.getElementById('todoInput');
+            if (!input.value.trim()) return;
+
+            todos.push({ id: Date.now(), text: input.value, completed: false });
+            input.value = '';
+            saveToLocal();
+            renderTodos();
+        }
+
+        function renderTodos() {
+            const list = document.getElementById('todoList');
+            list.innerHTML = '';
+            todos.forEach(todo => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between group bg-slate-50 p-2 rounded-lg hover:bg-slate-100 transition';
+                li.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" ${todo.completed ? 'checked' : ''} onchange="toggleTodo(${todo.id})" class="w-4 h-4 text-indigo-600 border-gray-300 rounded">
+                        <span class="text-xs ${todo.completed ? 'completed-task' : 'text-slate-700'}">${todo.text}</span>
+                    </div>
+                    <button onclick="deleteTodo(${todo.id})" class="text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition text-xs">✕</button>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        function toggleTodo(id) {
+            const todo = todos.find(t => t.id === id);
+            if (todo) { todo.completed = !todo.completed; saveToLocal(); renderTodos(); }
+        }
+
+        function deleteTodo(id) {
+            todos = todos.filter(t => t.id !== id);
+            saveToLocal();
+            renderTodos();
+        }
+
+        // --- Utils ---
+        function changeMonth(offset) {
+            currentDate.setMonth(currentDate.getMonth() + offset);
+            renderCalendar();
+        }
+
+        function goToday() {
+            currentDate = new Date();
+            init();
+        }
+
+        function updateSummary() {
+            const summaryBox = document.getElementById('todayEvents');
+            const todayStr = new Date().toISOString().split('T')[0];
+            const todays = events.filter(e => todayStr >= e.start && todayStr <= e.end);
+            
+            if (todays.length === 0) {
+                summaryBox.innerHTML = '<p class="text-slate-400 italic text-xs">오늘 예정된 일정이 없습니다.</p>';
+            } else {
+                summaryBox.innerHTML = todays.map(e => `
+                    <div class="flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full ${e.isHoliday ? 'bg-red-500' : 'bg-indigo-500'}"></span>
+                        <span class="${e.completed ? 'line-through text-slate-400' : 'text-slate-700'}">${e.title}</span>
+                    </div>
+                `).join('');
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
